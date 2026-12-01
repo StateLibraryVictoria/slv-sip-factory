@@ -105,7 +105,8 @@ class SlvSipFactory:
                     "objectIdentifierValue": id_list[i],
                 }
             ]
-            transfer_dir = os.path.join(output_dir, f"transfer_{i+1}")
+            safe_id = id_list[i].replace(":", "").replace("/", "-")
+            transfer_dir = os.path.join(output_dir, f"transfer_{safe_id}_{i+1}")
             os.mkdir(transfer_dir)
             dc = base_dc.copy()
             dc.update({"dc:identifier": id_list[i]})
@@ -116,7 +117,7 @@ class SlvSipFactory:
                 eventList=events,
                 objectIdentifier=identifier,
                 output_dir=transfer_dir,
-                sip_title=sip_title,
+                sip_title=f"{sip_title}_{i}",
             )
 
     def compile_events(self, bag_uuid):
@@ -136,7 +137,16 @@ class SlvSipFactory:
         logging.debug(events)
         return events
 
-    def move_rename_files(root_directory, mets_filename="mets.xml"):
+    def update_filenames(self, transfer_dir, mets_filename="mets.xml"):
+        transfers = os.listdir(transfer_dir)
+        logging.debug(transfers)
+        for transfer in transfers:
+            transfer_path = os.path.join(transfer_dir, transfer)
+            logging.debug(transfer_path)
+            if os.path.isdir(transfer_path):
+                self.move_rename_files(transfer_path, mets_filename=mets_filename)
+
+    def move_rename_files(self, root_directory, mets_filename="mets.xml"):
         """A function that takes an existing SIP, checks for non-ascii filenames, creates a renamed
         copy of those files in a renamed/ directory in streams and updates the href tag in the FLocat
         area of the METS manifest.
@@ -147,6 +157,7 @@ class SlvSipFactory:
         """
         # Parse the mets from the file location.
         mets_file = os.path.join(root_directory, "content", mets_filename)
+        logging.debug(mets_file)
         mets = ET.parse(mets_file)
 
         # Set the directory for renamed files.
