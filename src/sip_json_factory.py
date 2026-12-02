@@ -14,6 +14,7 @@ class JsonInventory(BagInventory):
         allowed_systems=["alma", "archivesspace"],
         unquote=False,
         is_bag=True,
+        rosetta_access_map=None,
     ):
         self.manifest_dir = None
         if is_bag == True and not os.path.basename(root_dir) == "data":
@@ -27,19 +28,48 @@ class JsonInventory(BagInventory):
         )
         self.is_bag = is_bag
         self.checksums = self.load_file_checksums()
+        self.rosetta_access_map = rosetta_access_map
 
-    def build_rosetta_json(self) -> dict:
+    def build_rosetta_json(self, split_all_files=False) -> dict:
+        """Returns lists of json and system information.
+
+        Returns dict with keys 'json', 'record_ids', and 'rights' containing lists of respective values
+
+        split_all_files: bool - use to generate one IE per file. Otherwise splits by unique record id.
+        """
+        if not "SYSTEM" in self.df.columns and not "SYSTEM_ID" in self.df.columns:
+            raise (ValueError("System metadata not present."))
+        state_coll_df = self.df[self.df["DECISION"] == "retain-state-collection"]
+        # drop things that aren't files as Rosetta can't handle them.
+        state_coll_df = state_coll_df[state_coll_df["TYPE"] == "File"]
+        if not split_all_files:
+            state_coll_df = self.build_rosetta_json_record_IEs(state_coll_df)
+        else:
+            state_coll_df = self.build_rosetta_json_file_IEs(state_coll_df)
+        return state_coll_df
+
+    def build_rosetta_json_file_IEs(self, df: pd.DataFrame) -> dict:
+        json_list = []
+        rights_list = []
+        ids = df["SYSTEM_ID"].to_list()
+        for i in range(len(ids)):
+            working_df = df.iloc[[i]]
+            data = self.build_representation(working_df)
+            json_list.append(data)
+            rights = self.build_rights(working_df)
+            rights_list.append(rights)
+        rosetta_data = {"json": json_list, "record_ids": ids, "rights": rights_list}
+        return rosetta_data
+
+    def build_rosetta_json_record_IEs(self, df: pd.DataFrame) -> dict:
         """Returns lists of json and system information.
 
         Returns dict with keys 'json' and 'record_ids' containing lists of respective values
         """
         # one record per IE
         json_list = []
-        if not "SYSTEM" in self.df.columns and not "SYSTEM_ID" in self.df.columns:
-            raise (ValueError("System metadata not present."))
-        state_coll_df = self.df[self.df["DECISION"] == "retain-state-collection"]
-        # drop things that aren't files as Rosetta can't handle them.
-        state_coll_df = state_coll_df[state_coll_df["TYPE"] == "File"]
+        rights_list = []
+        state_coll_df = df
         logging.info(f"Processing {state_coll_df.count} records")
         unique_ids = list(set(state_coll_df["SYSTEM_ID"].to_list()))
         logging.info(f"Processing {len(unique_ids)} records into individual IEs")
@@ -47,8 +77,26 @@ class JsonInventory(BagInventory):
             working_df = state_coll_df[state_coll_df["SYSTEM_ID"] == id]
             data = self.build_representation(working_df)
             json_list.append(data)
-        rosetta_data = {"json": json_list, "record_ids": unique_ids}
+            rights = self.build_rights(working_df)
+            rights_list.append(rights)
+        rosetta_data = {
+            "json": json_list,
+            "record_ids": unique_ids,
+            "rights": rights_list,
+        }
         return rosetta_data
+
+    def build_rights(self, df: pd.DataFrame) -> dict:
+        """- accessRightsPolicy -- A dictionary inside a list. Allowed keys
+        are 'policyId' and 'policyDescription'. Values must be
+        strings. e.g.
+        [{'policyId': '100', 'policyDescription': 'Open Access'}]
+        The list must be a maximum length of 1.
+        """
+        if "ACCESS_CODE" in df.columns:
+            access_code = self.get_access_policy(df)
+            return [{"policyId": access_code}]
+        return None
 
     def build_representation(self, df: pd.DataFrame) -> str:
         """
@@ -65,6 +113,7 @@ class JsonInventory(BagInventory):
         """
         df = self.update_rosetta_paths(df)
         df = self.get_file_information(df)
+
         # drop unneeded columns
         required = [
             "physical_path",
@@ -77,13 +126,13 @@ class JsonInventory(BagInventory):
             "SYSTEM",
             "SYSTEM_ID",
         ]
+
         to_drop = []
         for c in df.columns:
             if c not in required:
                 to_drop.append(c)
         df = df.drop(columns=to_drop)
         # convert to JSON
-
         output = df.to_json(orient="records", force_ascii=False)
         return output
 
@@ -94,6 +143,21 @@ class JsonInventory(BagInventory):
         df["fileOriginalName"] = df["PATH"].apply(self._normalise_file_original_name)
         df["fileOriginalPath"] = df["PATH"].str.replace(self.root_dir, "")
         return df
+
+    def get_access_policy(self, df: pd.DataFrame) -> str:
+        access_rights = list(set(df["ACCESS_CODE"]))
+        access_rights = [int(x) for x in access_rights if x.isdigit()]
+        access_rights.sort()
+        logging.debug(access_rights)
+        if len(access_rights) == 0:
+            logging.warning("No access rights supplied.")
+            return None
+        highest_level = access_rights[-1]
+        mapped_value = self.rosetta_access_map.get(highest_level)
+        logging.info(
+            f"Applying access rights code: {highest_level} and configured policy: {mapped_value}"
+        )
+        return mapped_value
 
     def get_file_information(self, df: pd.DataFrame):
         df["stat"] = df["physical_path"].apply(os.stat)

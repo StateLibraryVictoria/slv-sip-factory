@@ -6,6 +6,7 @@ import logging
 from pathlib import PurePath
 import json
 from rosetta_sip_factory import sip_builder
+from pydnx import factory
 from src.sip_json_factory import JsonInventory
 from src.event_handlers import ConcreteEventCreator
 import errno
@@ -43,9 +44,10 @@ sip_builder._move_files_from_json = _move_files_from_json_fix
 
 
 class SlvSipFactory:
-    def __init__(self, validation_df=None, transfer_df=None):
+    def __init__(self, validation_df=None, transfer_df=None, rosetta_access_map=None):
         self.validation_df = validation_df
         self.transfer_df = transfer_df
+        self.rosetta_access_map = rosetta_access_map
 
     ## to do:
     # renaming
@@ -82,13 +84,17 @@ class SlvSipFactory:
         output_dir,
         sip_title,
         transfer_manifest,
+        split_ies=False,
     ):
-        j = JsonInventory(transfer_manifest, input_dir)
+        j = JsonInventory(
+            transfer_manifest, input_dir, rosetta_access_map=self.rosetta_access_map
+        )
         events = self.compile_events(bag_uuid)
 
-        json_dict = j.build_rosetta_json()
+        json_dict = j.build_rosetta_json(split_all_files=split_ies)
         json_list = json_dict.get("json")
         id_list = json_dict.get("record_ids")
+        rights_list = json_dict.get("rights")
         bag_info = j.load_bag_info()
         description = bag_info.get("External-Description")[0]
         date_submitted = bag_info.get("Bagging-Date")[0]
@@ -111,6 +117,7 @@ class SlvSipFactory:
             dc = base_dc.copy()
             dc.update({"dc:identifier": id_list[i]})
             record_data = json_list[i]
+            access_rights = rights_list[i]
             sip_builder.build_sip_from_json(
                 ie_dmd_dict=[dc],
                 pres_master_json=record_data,
@@ -118,6 +125,7 @@ class SlvSipFactory:
                 objectIdentifier=identifier,
                 output_dir=transfer_dir,
                 sip_title=f"{sip_title}_{i}",
+                accessRightsPolicy=access_rights,
             )
 
     def compile_events(self, bag_uuid):
