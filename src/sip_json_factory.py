@@ -150,8 +150,11 @@ class JsonInventory(BagInventory):
         access_rights.sort()
         logging.debug(access_rights)
         if len(access_rights) == 0:
-            logging.warning("No access rights supplied.")
-            return None
+            logging.warning(
+                "No access rights supplied. Applying highest configured policy mapping."
+            )
+            key = max(self.rosetta_access_map.keys())
+            return self.rosetta_access_map.get(key)
         highest_level = access_rights[-1]
         mapped_value = self.rosetta_access_map.get(highest_level)
         logging.info(
