@@ -133,3 +133,73 @@ def test_build_rosetta_json_single_ark_sip_has_one_record(
     expected = 1
     result = len(json)
     assert result == expected
+
+
+def test_get_access_policy_sets_policy(report_for_transfer_1_one_ark, SC_transfer_1):
+    report_for_transfer_1_one_ark["ACCESS_CODE"] = [
+        "100",
+        "100",
+        "100",
+        "100",
+        "100",
+    ]
+    rosetta_map = {100: "LOW-RISK", 200: "HIGH-RISK"}
+    j = JsonInventory(
+        report_for_transfer_1_one_ark, SC_transfer_1, rosetta_access_map=rosetta_map
+    )
+    policy = j.get_access_policy(report_for_transfer_1_one_ark)
+    assert policy == "LOW-RISK"
+
+
+def test_get_access_policy_sets_strictest_policy(
+    report_for_transfer_1_one_ark, SC_transfer_1
+):
+    report_for_transfer_1_one_ark["ACCESS_CODE"] = [
+        "100",
+        "100",
+        "100",
+        "200",
+        "200",
+    ]
+    rosetta_map = {100: "LOW-RISK", 200: "HIGH-RISK"}
+    j = JsonInventory(
+        report_for_transfer_1_one_ark, SC_transfer_1, rosetta_access_map=rosetta_map
+    )
+    policy = j.get_access_policy(report_for_transfer_1_one_ark)
+    assert policy == "HIGH-RISK"
+
+
+def test_get_access_policy_ignores_strings(
+    report_for_transfer_1_one_ark, SC_transfer_1
+):
+    report_for_transfer_1_one_ark["ACCESS_CODE"] = [
+        "",
+        "",
+        "weird",
+        "200",
+        "200",
+    ]
+    rosetta_map = {100: "LOW-RISK", 200: "HIGH-RISK"}
+    j = JsonInventory(
+        report_for_transfer_1_one_ark, SC_transfer_1, rosetta_access_map=rosetta_map
+    )
+    policy = j.get_access_policy(report_for_transfer_1_one_ark)
+    assert policy == "HIGH-RISK"
+
+
+def test_get_access_policy_defaults_to_highest_when_unreadable(
+    report_for_transfer_1_one_ark, SC_transfer_1
+):
+    report_for_transfer_1_one_ark["ACCESS_CODE"] = [
+        "",
+        "",
+        "weird",
+        "weird",
+        "weird",
+    ]
+    rosetta_map = {100: "LOW-RISK", 200: "HIGH-RISK"}
+    j = JsonInventory(
+        report_for_transfer_1_one_ark, SC_transfer_1, rosetta_access_map=rosetta_map
+    )
+    policy = j.get_access_policy(report_for_transfer_1_one_ark)
+    assert policy == "HIGH-RISK"
