@@ -82,8 +82,8 @@ class SlvSipFactory:
         bag_uuid,
         input_dir,
         output_dir,
-        sip_title,
         transfer_manifest,
+        sip_title=None,
         split_ies=False,
     ):
         j = JsonInventory(
@@ -105,12 +105,6 @@ class SlvSipFactory:
             "dc:isPartOf": is_part_of,
         }
         for i in range(len(json_list)):
-            identifier = [
-                {
-                    "objectIdentifierType": "record_id",
-                    "objectIdentifierValue": id_list[i],
-                }
-            ]
             safe_id = id_list[i].replace(":", "").replace("/", "-")
             transfer_dir = os.path.join(output_dir, f"transfer_{safe_id}_{i+1}")
             os.mkdir(transfer_dir)
@@ -118,12 +112,14 @@ class SlvSipFactory:
             dc.update({"dc:relation": id_list[i]})
             record_data = json_list[i]
             access_rights = rights_list[i]
+            if sip_title is not None and len(json_list) > 1:
+                sip_title = f"{sip_title}_{i+1}"
             sip_builder.build_sip_from_json(
                 ie_dmd_dict=[dc],
                 pres_master_json=record_data,
                 eventList=events,
                 output_dir=transfer_dir,
-                sip_title=f"{sip_title}_{i}",
+                sip_title=sip_title,
                 accessRightsPolicy=access_rights,
             )
 
