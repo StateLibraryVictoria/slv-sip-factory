@@ -4,6 +4,7 @@ from src.bag_inventory import BagInventory
 from urllib.parse import unquote
 from datetime import datetime
 import os
+from pathlib import PurePath
 
 
 class JsonInventory(BagInventory):
@@ -15,6 +16,7 @@ class JsonInventory(BagInventory):
         unquote=False,
         is_bag=True,
         rosetta_access_map=None,
+        type_flag_list=None,
     ):
         self.manifest_dir = None
         if is_bag == True and not os.path.basename(root_dir) == "data":
@@ -29,6 +31,7 @@ class JsonInventory(BagInventory):
         self.is_bag = is_bag
         self.checksums = self.load_file_checksums()
         self.rosetta_access_map = rosetta_access_map
+        self.type_flag_list = type_flag_list
 
     def build_rosetta_json(self, split_all_files=False) -> dict:
         """Returns lists of json and system information.
@@ -113,6 +116,7 @@ class JsonInventory(BagInventory):
         """
         df = self.update_rosetta_paths(df)
         df = self.get_file_information(df)
+        df = self.process_type(df)
 
         # drop unneeded columns
         required = [
@@ -135,6 +139,52 @@ class JsonInventory(BagInventory):
         # convert to JSON
         output = df.to_json(orient="records", force_ascii=False)
         return output
+
+    def _test_path(self, p: str):
+        p = PurePath(p)
+        p = list(p.parts)
+        if len(p) == 0:
+            return None
+        if p[0] == os.sep:
+            return p[1:]
+        return p
+
+    def process_type(self, df) -> pd.DataFrame:
+        if self.type_flag_list is None:
+            df["PRES_TYPE"] = "PRESERVATION"
+            return df
+        flags = self.type_flag_list
+
+        path_list = df["fileOriginalPath"].to_list()
+        print(path_list)
+        # first path is always empty
+        path_list = path_list[1:]
+        clean_list = [""]
+        path_roots = [""]
+        for p in path_list:
+            p = self._test_path(p)
+            if p is None:
+                df["PRES_TYPE"] = "PRESERVATION"
+                return df
+            path_roots.append(p[0])
+            clean_list.append(os.path.join(*p[1:]))
+
+        if flags[0] in path_roots:
+            for i in range(len(path_roots)):
+                if path_roots[i] not in flags:
+                    # see if it matches a flag as a startwith
+                    match = False
+                    for f in flags:
+                        if path_roots[i].startswith(f):
+                            match = True
+                    if not match:
+                        df["PRES_TYPE"] = "PRESERVATION"
+            df["PRES_TYPE"] = path_roots
+            df["fileOriginalPath"] = clean_list
+        else:
+            df["PRES_TYPE"] = "PRESERVATION"
+
+        return df
 
     def update_rosetta_paths(self, df: pd.DataFrame):
         df["PATH"] = df["PATH"].apply(unquote)
