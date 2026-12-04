@@ -115,14 +115,13 @@ class SlvSipFactory:
             transfer_dir = os.path.join(output_dir, f"transfer_{safe_id}_{i+1}")
             os.mkdir(transfer_dir)
             dc = base_dc.copy()
-            dc.update({"dc:identifier": id_list[i]})
+            dc.update({"dc:relation": id_list[i]})
             record_data = json_list[i]
             access_rights = rights_list[i]
             sip_builder.build_sip_from_json(
                 ie_dmd_dict=[dc],
                 pres_master_json=record_data,
                 eventList=events,
-                objectIdentifier=identifier,
                 output_dir=transfer_dir,
                 sip_title=f"{sip_title}_{i}",
                 accessRightsPolicy=access_rights,
