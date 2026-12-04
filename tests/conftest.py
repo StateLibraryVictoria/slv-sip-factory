@@ -27,8 +27,22 @@ def SC_transfer_2():
 
 
 @pytest.fixture
+def SC_transfer_4():
+    cwd = os.getcwd()
+    path = os.path.join(cwd, "tests", "test_data", "Archive", "SC99999", "t4")
+    return os.path.normpath(path)
+
+
+@pytest.fixture
 def report_for_transfer_2():
     path = os.path.join("tests", "test_data", "droid_reports", "SC99999_t2_DROID.csv")
+    df = pd.read_csv(path)
+    return df
+
+
+@pytest.fixture
+def report_for_transfer_4():
+    path = os.path.join("tests", "test_data", "droid_reports", "SC99999_t4_DROID.csv")
     df = pd.read_csv(path)
     return df
 

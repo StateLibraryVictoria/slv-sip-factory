@@ -203,3 +203,68 @@ def test_get_access_policy_defaults_to_highest_when_unreadable(
     )
     policy = j.get_access_policy(report_for_transfer_1_one_ark)
     assert policy == "HIGH-RISK"
+
+
+def test_type_defaults_to_PRESERVATION_when_list_not_supplied(
+    report_for_transfer_1_one_ark, SC_transfer_1
+):
+    j = JsonInventory(report_for_transfer_1_one_ark, SC_transfer_1)
+    df = j.process_type(j.df)
+    type = list(set(df["PRES_TYPE"].to_list()))
+    assert type == ["PRESERVATION"]
+
+
+def test_type_defaults_to_PRESERVATION_when_no_flags_present(
+    report_for_transfer_1_one_ark, SC_transfer_1
+):
+    j = JsonInventory(
+        report_for_transfer_1_one_ark,
+        SC_transfer_1,
+        type_flag_list=["PRESERVATION", "ACCESS"],
+    )
+    df = j.update_rosetta_paths(j.df)
+    df = j.process_type(df)
+    type = list(set(df["PRES_TYPE"].to_list()))
+    assert type == ["PRESERVATION"]
+
+
+def test_type_flags_parsed_from_folders(report_for_transfer_4, SC_transfer_4):
+    j = JsonInventory(
+        report_for_transfer_4,
+        SC_transfer_4,
+        type_flag_list=["PRESERVATION", "ACCESS"],
+    )
+    df = j.update_rosetta_paths(j.df)
+    df = j.process_type(df)
+    type = list(set(df["PRES_TYPE"].to_list()))
+    print(df["fileOriginalPath"].head())
+    print(df["fileOriginalPath"].tail())
+    assert type == ["", "ACCESS", "PRESERVATION"]
+
+
+def test_type_flags_removed_from_fileOriginalPath(report_for_transfer_4, SC_transfer_4):
+    j = JsonInventory(
+        report_for_transfer_4,
+        SC_transfer_4,
+        type_flag_list=["PRESERVATION", "ACCESS"],
+    )
+    df = j.update_rosetta_paths(j.df)
+    df = j.process_type(df)
+    paths = df["fileOriginalPath"].to_list()
+    expected = "multi_level_folder\\level_2\\计算机文件示例.doc"
+    assert expected in paths
+
+
+def test_type_fileOriginalPath_unchanged_when_no_flags_present(
+    report_for_transfer_1_one_ark, SC_transfer_1
+):
+    j = JsonInventory(
+        report_for_transfer_1_one_ark,
+        SC_transfer_1,
+        type_flag_list=["PRESERVATION", "ACCESS"],
+    )
+    df = j.update_rosetta_paths(j.df)
+    expected_paths = df["fileOriginalPath"].to_list()
+    df = j.process_type(df)
+    paths = df["fileOriginalPath"].to_list()
+    assert expected_paths == paths
