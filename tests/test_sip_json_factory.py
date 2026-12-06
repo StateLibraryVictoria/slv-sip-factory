@@ -205,7 +205,7 @@ def test_get_access_policy_defaults_to_highest_when_unreadable(
     assert policy == "HIGH-RISK"
 
 
-def test_type_defaults_to_PRESERVATION_when_list_not_supplied(
+def test_representation_type_defaults_to_PRESERVATION_when_list_not_supplied(
     report_for_transfer_1_one_ark, SC_transfer_1
 ):
     j = JsonInventory(report_for_transfer_1_one_ark, SC_transfer_1)
@@ -214,7 +214,7 @@ def test_type_defaults_to_PRESERVATION_when_list_not_supplied(
     assert type == ["PRESERVATION"]
 
 
-def test_type_defaults_to_PRESERVATION_when_no_flags_present(
+def test_representation_type_defaults_to_PRESERVATION_when_no_flags_present(
     report_for_transfer_1_one_ark, SC_transfer_1
 ):
     j = JsonInventory(
@@ -228,7 +228,9 @@ def test_type_defaults_to_PRESERVATION_when_no_flags_present(
     assert type == ["PRESERVATION"]
 
 
-def test_type_flags_parsed_from_folders(report_for_transfer_4, SC_transfer_4):
+def test_representation_type_flags_parsed_from_folders(
+    report_for_transfer_4, SC_transfer_4
+):
     j = JsonInventory(
         report_for_transfer_4,
         SC_transfer_4,
@@ -239,10 +241,15 @@ def test_type_flags_parsed_from_folders(report_for_transfer_4, SC_transfer_4):
     type = list(set(df["PRES_TYPE"].to_list()))
     print(df["fileOriginalPath"].head())
     print(df["fileOriginalPath"].tail())
-    assert type == ["", "ACCESS", "PRESERVATION"]
+    expected = ["", "ACCESS", "PRESERVATION"]
+    type.sort()
+    expected.sort()
+    assert type == expected
 
 
-def test_type_flags_removed_from_fileOriginalPath(report_for_transfer_4, SC_transfer_4):
+def test_representation_type_flags_removed_from_fileOriginalPath(
+    report_for_transfer_4, SC_transfer_4
+):
     j = JsonInventory(
         report_for_transfer_4,
         SC_transfer_4,
@@ -255,7 +262,7 @@ def test_type_flags_removed_from_fileOriginalPath(report_for_transfer_4, SC_tran
     assert expected in paths
 
 
-def test_type_fileOriginalPath_unchanged_when_no_flags_present(
+def test_representation_type_fileOriginalPath_unchanged_when_no_flags_present(
     report_for_transfer_1_one_ark, SC_transfer_1
 ):
     j = JsonInventory(
@@ -268,3 +275,56 @@ def test_type_fileOriginalPath_unchanged_when_no_flags_present(
     df = j.process_type(df)
     paths = df["fileOriginalPath"].to_list()
     assert expected_paths == paths
+
+
+def test_representation_type_files_not_in_flag_dirs_are_ignored(
+    report_for_transfer_4, SC_transfer_4
+):
+    j = JsonInventory(
+        report_for_transfer_4,
+        SC_transfer_4,
+        type_flag_list=["PRESERVATION", "ACCESS"],
+    )
+    data = j.build_representations(j.df)
+    json_data = [x[1] for x in data]
+    json_data = ",".join(json_data)
+    assert "example.msg" not in json_data
+
+
+def test_build_representation_access_is_none_when_not_present(
+    report_for_transfer_1, SC_transfer_1
+):
+    j = JsonInventory(
+        report_for_transfer_1,
+        SC_transfer_1,
+        type_flag_list=["PRESERVATION", "ACCESS"],
+    )
+    data = j.build_representations(j.df)
+    access = data[1][1]
+    assert access is None
+
+
+def test_build_representation_builds_pres_and_access(
+    report_for_transfer_4, SC_transfer_4
+):
+    j = JsonInventory(
+        report_for_transfer_4,
+        SC_transfer_4,
+        type_flag_list=["PRESERVATION", "ACCESS"],
+    )
+    data = j.build_representations(j.df)
+    contents = [x[1] for x in data]
+    for content in contents:
+        assert content is not None
+
+
+def test_build_representation_tags_reps_in_order(report_for_transfer_4, SC_transfer_4):
+    j = JsonInventory(
+        report_for_transfer_4,
+        SC_transfer_4,
+        type_flag_list=["PRESERVATION", "ACCESS"],
+    )
+    data = j.build_representations(j.df)
+    labels = [x[0] for x in data]
+    expected = ["PRESERVATION", "ACCESS"]
+    assert labels == expected
