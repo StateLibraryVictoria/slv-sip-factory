@@ -101,7 +101,35 @@ class JsonInventory(BagInventory):
             return [{"policyId": access_code}]
         return None
 
-    def build_representation(self, df: pd.DataFrame) -> str:
+    def build_representations(self, df: pd.DataFrame, update_paths=True) -> list[tuple]:
+        """
+        Parses representation types and returns a list of representation types and record data
+        in the form
+        list[(type, data)]
+        """
+        if update_paths:
+            df = self.update_rosetta_paths(df)
+        df = self.process_type(df)
+        flags = list(set(df["PRES_TYPE"].to_list()))
+        if "" in flags:
+            flags.remove("")
+        if len(flags) > 2:
+            logging.error(
+                f"Only two representations can be supplied but the transfer has: {', '.join(*flags)}"
+            )
+            return None
+        else:
+            pres_df = df.loc[df["PRES_TYPE"] == "PRESERVATION"]
+            pres_json = self.build_representation(pres_df, False)
+            if "ACCESS" in flags:
+                access_df = df.loc[df["PRES_TYPE"] == "ACCESS"]
+                access_json = self.build_representation(access_df, False)
+            else:
+                access_json = None
+
+        return [("PRESERVATION", pres_json), ("ACCESS", access_json)]
+
+    def build_representation(self, df: pd.DataFrame, update_paths=True) -> str:
         """
         from rosetta_sip_factory_requirements:
         - *physical_path (the actual location of the file on the filesystem)
@@ -114,9 +142,10 @@ class JsonInventory(BagInventory):
         - label
         - note
         """
-        df = self.update_rosetta_paths(df)
+        if update_paths:
+            df = self.update_rosetta_paths(df)
+
         df = self.get_file_information(df)
-        df = self.process_type(df)
 
         # drop unneeded columns
         required = [
@@ -163,24 +192,29 @@ class JsonInventory(BagInventory):
         path_roots = [""]
         for p in path_list:
             p = self._test_path(p)
+            print(p)
             if p is None:
                 df["PRES_TYPE"] = "PRESERVATION"
                 return df
-            path_roots.append(p[0])
-            clean_list.append(os.path.join(*p[1:]))
+            is_flag = False
+            for f in flags:
+                if p[0] == f:
+                    is_flag = True
+            if is_flag:
+                path_roots.append(p[0])
+                clean_list.append(os.path.join(*p[1:]))
+            else:
+                path_roots.append("")
+                clean_list.append(os.path.join(*p[0:]))
 
+        # each transfer providing data must at least have a PRESERVATION directory
         if flags[0] in path_roots:
-            for i in range(len(path_roots)):
-                if path_roots[i] not in flags:
-                    # see if it matches a flag as a startwith
-                    match = False
-                    for f in flags:
-                        if path_roots[i].startswith(f):
-                            match = True
-                    if not match:
-                        df["PRES_TYPE"] = "PRESERVATION"
             df["PRES_TYPE"] = path_roots
             df["fileOriginalPath"] = clean_list
+            if "" in path_roots:
+                logging.warning(
+                    "Files outside of PRESERVATION or ACCESS directories will be ignored."
+                )
         else:
             df["PRES_TYPE"] = "PRESERVATION"
 
