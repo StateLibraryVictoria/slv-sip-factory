@@ -42,3 +42,52 @@ def test_transfer_event_creator(transfer_df):
         event.get("eventOutcomeDetail1")
         == r"Files: 207, bytes: 22517139535, transferred by: JDoe, with collection id: ID-999-999. Resulted in folder: ID-999-999\t2. Transfer completed using: bagit.py <https://github.com/LibraryOfCongress/bagit-python>"
     )
+
+
+### Carrier imaging events
+def test_carrier_event_creator(carrier_transfer_df):
+    creator = ConcreteEventCreator()
+    print(carrier_transfer_df.ITEM_ID.to_list())
+    events = creator.build_events(
+        "carrier", "8be4df61-93ca-11d2-aa0d-00e098032b8cz", carrier_transfer_df
+    )
+    event = events[0]
+    assert event.get("carrier_id") == "OM-1"
+    assert event.get("record").get("eventType") == "PRE-DEPOSIT"
+    assert event.get("record").get("eventIdentifierValue") == "SC99999.OM-1"
+    assert event.get("record").get("eventDateTime") == "2026-11-11"
+
+
+def test_carrier_event_creator_builds_description(carrier_transfer_df):
+    creator = ConcreteEventCreator()
+    events = creator.build_events(
+        "carrier", "8be4df61-93ca-11d2-aa0d-00e098032b8cz", carrier_transfer_df
+    )
+    event = events[0]
+    expected = "Capture type: Bin/Cue, Software: Isobuster, Media type: CD-R, Format: CD-XA Mode 2 Form 1, Disc name: TEST DISC 1, Label transcription: a disc in a collection, Physical location: BOX 12."
+    description = event.get("record").get("eventDescription")
+    assert description == expected
+
+
+def test_carrier_event_creator_handles_outcome_statements(carrier_transfer_df):
+    creator = ConcreteEventCreator()
+    events = creator.build_events(
+        "carrier", "8be4df61-93ca-11d2-aa0d-00e098032b8cz", carrier_transfer_df
+    )
+    event = events[1]
+    expected = "Outcome detail: Incomplete with errors. Errors: Read errors."
+    description = event.get("record").get("eventOutcomeDetail1")
+    assert description == expected
+
+
+def test_carrier_event_creator_handles_outcome_statements_no_errors(
+    carrier_transfer_df,
+):
+    creator = ConcreteEventCreator()
+    events = creator.build_events(
+        "carrier", "8be4df61-93ca-11d2-aa0d-00e098032b8cz", carrier_transfer_df
+    )
+    event = events[0]
+    expected = "Outcome detail: Success. Errors: No errors."
+    description = event.get("record").get("eventOutcomeDetail1")
+    assert description == expected
