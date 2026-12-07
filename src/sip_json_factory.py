@@ -33,10 +33,12 @@ class JsonInventory(BagInventory):
         self.rosetta_access_map = rosetta_access_map
         self.type_flag_list = type_flag_list
 
-    def build_rosetta_json(self, split_all_files=False) -> dict:
+    def build_rosetta_json(self, split_all_files=False, carrier_id=None) -> dict:
         """Returns lists of json and system information.
 
         Returns dict with keys 'json', 'record_ids', and 'rights' containing lists of respective values
+
+        'json' contains a list of represnetations in the form [(type, data)]
 
         split_all_files: bool - use to generate one IE per file. Otherwise splits by unique record id.
         """
@@ -45,11 +47,26 @@ class JsonInventory(BagInventory):
         state_coll_df = self.df[self.df["DECISION"] == "retain-state-collection"]
         # drop things that aren't files as Rosetta can't handle them.
         state_coll_df = state_coll_df[state_coll_df["TYPE"] == "File"]
-        if not split_all_files:
+        if carrier_id:
+            state_coll_df = self.build_rosetta_json_carrier_IE(
+                state_coll_df, carrier_id=carrier_id
+            )
+        elif not split_all_files:
             state_coll_df = self.build_rosetta_json_record_IEs(state_coll_df)
         else:
             state_coll_df = self.build_rosetta_json_file_IEs(state_coll_df)
         return state_coll_df
+
+    def build_rosetta_json_carrier_IE(self, df: pd.DataFrame, carrier_id) -> dict:
+        ids = df["SYSTEM_ID"].to_list()
+        if len(ids) > 1:
+            logging.error("Too many identifiers for carrier.")
+            raise ValueError()
+        working_df = df.iloc[[0]]
+        data = self.build_representations(working_df, carrier_id=carrier_id)
+        rights = self.build_rights(working_df)
+        rosetta_data = {"json": [data], "record_ids": ids, "rights": [rights]}
+        return rosetta_data
 
     def build_rosetta_json_file_IEs(self, df: pd.DataFrame) -> dict:
         json_list = []
@@ -57,7 +74,7 @@ class JsonInventory(BagInventory):
         ids = df["SYSTEM_ID"].to_list()
         for i in range(len(ids)):
             working_df = df.iloc[[i]]
-            data = self.build_representation(working_df)
+            data = self.build_representations(working_df)
             json_list.append(data)
             rights = self.build_rights(working_df)
             rights_list.append(rights)
@@ -78,7 +95,7 @@ class JsonInventory(BagInventory):
         logging.info(f"Processing {len(unique_ids)} records into individual IEs")
         for id in unique_ids:
             working_df = state_coll_df[state_coll_df["SYSTEM_ID"] == id]
-            data = self.build_representation(working_df)
+            data = self.build_representations(working_df)
             json_list.append(data)
             rights = self.build_rights(working_df)
             rights_list.append(rights)
@@ -101,14 +118,17 @@ class JsonInventory(BagInventory):
             return [{"policyId": access_code}]
         return None
 
-    def build_representations(self, df: pd.DataFrame, update_paths=True) -> list[tuple]:
+    def build_representations(
+        self, df: pd.DataFrame, update_paths=True, carrier_id=None
+    ) -> list[tuple]:
         """
         Parses representation types and returns a list of representation types and record data
         in the form
         list[(type, data)]
         """
         if update_paths:
-            df = self.update_rosetta_paths(df)
+            logging.info(f"Updating paths for df with carrier id: {carrier_id}")
+            df = self.update_rosetta_paths(df, carrier_id=carrier_id)
         df = self.process_type(df)
         flags = list(set(df["PRES_TYPE"].to_list()))
         if "" in flags:
@@ -220,12 +240,17 @@ class JsonInventory(BagInventory):
 
         return df
 
-    def update_rosetta_paths(self, df: pd.DataFrame):
+    def update_rosetta_paths(self, df: pd.DataFrame, carrier_id=None):
+        logging.debug("Updating Rosetta paths")
         df["PATH"] = df["PATH"].apply(unquote)
         df["PATH"] = df["PATH"].apply(os.path.normpath)
         df["physical_path"] = df["PATH"].apply(self._tidy_path)
         df["fileOriginalName"] = df["PATH"].apply(self._normalise_file_original_name)
-        df["fileOriginalPath"] = df["PATH"].str.replace(self.root_dir, "")
+        if carrier_id:
+            root_dir = os.path.join(self.root_dir, carrier_id)
+        else:
+            root_dir = self.root_dir
+        df["fileOriginalPath"] = df["PATH"].str.replace(root_dir, "")
         return df
 
     def get_access_policy(self, df: pd.DataFrame) -> str:
