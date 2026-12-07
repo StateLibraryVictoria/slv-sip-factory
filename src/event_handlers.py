@@ -1,14 +1,15 @@
 from abc import ABC, abstractmethod
+from pandas import DataFrame
 import logging
 
 
 class EventCreator(ABC):
 
     @abstractmethod
-    def factory_method(self, uuid, df):
+    def factory_method(self, uuid, df: DataFrame):
         pass
 
-    def build_events(self, type, uuid, df) -> str:
+    def build_events(self, type, uuid, df: DataFrame) -> str:
         creator = self.factory_method(type, uuid, df)
         events = creator.parse_events()
 
@@ -16,11 +17,13 @@ class EventCreator(ABC):
 
 
 class ConcreteEventCreator(EventCreator):
-    def factory_method(self, type, uuid, df) -> DepositEvent:
+    def factory_method(self, type, uuid, df: DataFrame) -> DepositEvent:
         if type == "validation":
             return ValidationEvent(uuid, df)
         elif type == "transfer":
             return TransferEvent(uuid, df)
+        elif type == "carrier":
+            return CarrierImagingEvent(uuid, df)
         else:
             logging.error(f"Event type not implemented: {type}")
 
@@ -54,7 +57,7 @@ class DepositEvent(ABC):
     def __init__(
         self,
         uuid,
-        df,
+        df: DataFrame,
         bagit_agent="bagit.py <https://github.com/LibraryOfCongress/bagit-python>",
     ):
         self.uuid = uuid
@@ -82,8 +85,111 @@ class DepositEvent(ABC):
 class CarrierImagingEvent(DepositEvent):
 
     def parse_events(self):
-        logging.error("Carrier imaging event not implemented")
-        pass
+        events = []
+        event_df = self.df.loc[self.df["BAG_UUID"] == self.uuid]
+        if event_df.size == 0:
+            return None
+        logging.info(f"Carriers in transfer: {event_df.size}")
+        event_df = event_df.astype(str)
+        event_df["ERRORS"] = event_df["ERRORS"].fillna("No errors")
+        event_df = event_df.fillna("")
+
+        expected_cols = [
+            "PRELIMINARY_ID",
+            "ITEM_ID",
+            "CAPTURE_TYPE",
+            "DATE_IMAGED",
+            "DISC_NAME",
+            "LABEL_TRANSCRIPTION",
+            "MEDIA_TYPE",
+            "NOTES",
+            "OUTCOME",
+            "PHYSICAL_LOCATION",
+            "SOFTWARE",
+            "ERRORS",
+            "FORMAT",
+        ]
+        carrier_ids = event_df["ITEM_ID"].to_list()
+        preliminary_ids = event_df["PRELIMINARY_ID"].to_list()
+        outcome = event_df["OUTCOME"].to_list()
+        date = event_df["DATE_IMAGED"].to_list()
+        errors = event_df["ERRORS"].to_list()
+        compiled_errors = []
+        normalised_outcomes = []
+        event_ids = []
+
+        for i in range(len(carrier_ids)):
+            event_ids.append(f"{preliminary_ids[i]}.{carrier_ids[i]}")
+            if outcome[i] == "Failed":
+                normalised_outcomes.append("Failure")
+                compiled_errors.append(f"Errors: {errors[i]}")
+            else:
+                normalised_outcomes.append("Success")
+                compiled_errors.append(
+                    f"Outcome detail: {outcome[i]}. Errors: {errors[i]}."
+                )
+
+        description = self._build_description(event_df)
+
+        for i in range(len(carrier_ids)):
+            events.append(
+                {
+                    "carrier_id": carrier_ids[i],
+                    "record": {
+                        "eventType": "PRE-DEPOSIT",
+                        "eventIdentifierType": "carrierImagingActionId",
+                        "eventIdentifierValue": event_ids[i],
+                        "eventDescription": description[i],
+                        "eventDateTime": date[i],
+                        "eventOutcome1": normalised_outcomes[i],
+                        "eventOutcomeDetail1": compiled_errors[i],
+                    },
+                }
+            )
+        return events
+
+    def _build_description(
+        self,
+        df,
+        columns=[
+            "CAPTURE_TYPE",
+            "DISC_NAME",
+            "LABEL_TRANSCRIPTION",
+            "MEDIA_TYPE",
+            "NOTES",
+            "PHYSICAL_LOCATION",
+            "SOFTWARE",
+            "FORMAT",
+        ],
+    ):
+        for c in columns:
+            if c not in df.columns:
+                df[c] = ""
+        df["description"] = (
+            "Capture type: "
+            + df["CAPTURE_TYPE"]
+            + ", Software: "
+            + df["SOFTWARE"]
+            + ", Media type: "
+            + df["MEDIA_TYPE"]
+            + ", Format: "
+            + df["FORMAT"]
+            + ", Disc name: "
+            + df["DISC_NAME"]
+            + ", Label transcription: "
+            + df["LABEL_TRANSCRIPTION"]
+            + ", Physical location: "
+            + df["PHYSICAL_LOCATION"]
+            + ", Notes: "
+            + df["NOTES"]
+            + "."
+        )
+        replacable = [" Notes: .", " Physical location: ,", " Label transcription: ,"]
+        for r in replacable:
+            df["description"] = df["description"].str.replace(r, "")
+        df["description"] = df["description"].str.replace(",$", ".", regex=True)
+        description = df["description"].to_list()
+        return description
 
 
 class TransferEvent(DepositEvent):
