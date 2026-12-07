@@ -71,6 +71,21 @@ def test_update_rosetta_paths_has_expected_original_paths(
         assert i in paths
 
 
+def test_update_rosetta_paths_with_carriers_has_expected_original_paths(
+    SC_transfer_5, report_for_transfer_5_one_ark
+):
+    j = JsonInventory(report_for_transfer_5_one_ark, root_dir=SC_transfer_5)
+    df = j.df.iloc[j.df["TYPE"] == "File"]
+    df = j.update_rosetta_paths(df, "OM-1")
+    paths = df["fileOriginalPath"].to_list()
+    expected = [
+        "\\OM-1\\ACCESS\\file01.txt",
+        "\\OM-1\\ACCESS\\folder_1\\file02.txt",
+    ]
+    for i in expected:
+        assert i in paths
+
+
 def test_update_rosetta_paths_has_expected_physical_paths(
     SC_transfer_2, report_for_transfer_2_one_id
 ):
@@ -86,7 +101,7 @@ def test_generate_inventory_retains_correct_original_path(json_inventory):
     json_data = json_inventory.build_rosetta_json().get("json")
     json_data.sort()
     expected = "\\😂😂😂.msg"
-    result = json.loads(json_data[3])[0]
+    result = json.loads(json_data[3][0][1])[0]
     result = result.get("fileOriginalPath")
     assert result == expected
 
@@ -247,7 +262,7 @@ def test_representation_type_flags_parsed_from_folders(
     assert type == expected
 
 
-def test_representation_type_flags_removed_from_fileOriginalPath(
+def test_representation_type_flags_not_removed_from_fileOriginalPath(
     report_for_transfer_4, SC_transfer_4
 ):
     j = JsonInventory(
@@ -258,7 +273,7 @@ def test_representation_type_flags_removed_from_fileOriginalPath(
     df = j.update_rosetta_paths(j.df)
     df = j.process_type(df)
     paths = df["fileOriginalPath"].to_list()
-    expected = "multi_level_folder\\level_2\\计算机文件示例.doc"
+    expected = "\\PRESERVATION\\multi_level_folder\\level_2\\计算机文件示例.doc"
     assert expected in paths
 
 
