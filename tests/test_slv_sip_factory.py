@@ -6,6 +6,7 @@ from conftest import COMMON_BAG_UUID
 def test_slv_sip_factory_compiles_events(transfer_df, big_validation_df):
     factory = SlvSipFactory(validation_df=big_validation_df, transfer_df=transfer_df)
     events = factory.compile_events(COMMON_BAG_UUID)
+    events = events.get("events")
     assert len(events) == 4
 
 
@@ -253,3 +254,64 @@ def test_applies_access_highest_policy_when_data_is_empty(
             elif "</mets:rightsMD>" in line:
                 break
         assert line_found
+
+
+def test_build_sip_with_carriers(
+    report_for_transfer_5_one_ark,
+    SC_transfer_5,
+    tmp_path,
+    transfer_df,
+    big_validation_df,
+    carrier_transfer_df,
+):
+    uuid = "8be4df61-93ca-11d2-aa0d-00e098032b8cz"
+    factory = SlvSipFactory(
+        validation_df=big_validation_df,
+        transfer_df=transfer_df,
+        carrier_imaging_df=carrier_transfer_df,
+        rosetta_access_map={100: "LOW-RISK", 200: "HIGH-RISK"},
+    )
+    output_dir = tmp_path / "folder"
+    output_dir.mkdir()
+    factory.build_sip_from_manifest(
+        bag_uuid=uuid,
+        input_dir=SC_transfer_5,
+        output_dir=output_dir,
+        sip_title="test-sip",
+        transfer_manifest=report_for_transfer_5_one_ark,
+    )
+    print(os.listdir(output_dir))
+    transfer_count = len(os.listdir(output_dir))
+    assert transfer_count == 2
+    transfer_one = os.listdir(output_dir)[0]
+    transfer_two = os.listdir(output_dir)[1]
+    manifest = os.path.join(output_dir, transfer_one, "content", "mets.xml")
+    assert os.path.exists(manifest)
+    preservation_files_one = os.listdir(
+        os.path.join(
+            output_dir, transfer_one, "content", "streams", "OM-1", "PRESERVATION"
+        )
+    )
+    om_1_dir = os.path.join(output_dir, transfer_one, "content", "streams", "OM-1")
+    om_2_pres_dir = os.path.join(
+        output_dir, transfer_two, "content", "streams", "OM-2", "PRESERVATION"
+    )
+    access_files = [
+        os.path.join(om_1_dir, "ACCESS", "folder_1"),
+        os.path.join(
+            om_1_dir,
+            "ACCESS",
+            "folder_1",
+            "file02.txt",
+        ),
+        os.path.join(
+            om_1_dir,
+            "ACCESS",
+            "file01.txt",
+        ),
+    ]
+    preservation_files_two = os.listdir(om_2_pres_dir)
+    assert len(preservation_files_one) == 3
+    assert len(preservation_files_two) == 2
+    for file in access_files:
+        assert os.path.exists(file)
