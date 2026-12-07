@@ -58,14 +58,16 @@ class JsonInventory(BagInventory):
         return state_coll_df
 
     def build_rosetta_json_carrier_IE(self, df: pd.DataFrame, carrier_id) -> dict:
-        ids = df["SYSTEM_ID"].to_list()
+        ids = list(set(df["SYSTEM_ID"].to_list()))
+        logging.debug(ids)
         if len(ids) > 1:
             logging.error("Too many identifiers for carrier.")
             raise ValueError()
-        working_df = df.iloc[[0]]
+        working_df = df[df["SYSTEM_ID"] == ids[0]]
         data = self.build_representations(working_df, carrier_id=carrier_id)
         rights = self.build_rights(working_df)
         rosetta_data = {"json": [data], "record_ids": ids, "rights": [rights]}
+        logging.debug(rosetta_data)
         return rosetta_data
 
     def build_rosetta_json_file_IEs(self, df: pd.DataFrame) -> dict:
@@ -116,7 +118,8 @@ class JsonInventory(BagInventory):
         if "ACCESS_CODE" in df.columns:
             access_code = self.get_access_policy(df)
             return [{"policyId": access_code}]
-        return None
+        else:
+            return None
 
     def build_representations(
         self, df: pd.DataFrame, update_paths=True, carrier_id=None
@@ -230,11 +233,6 @@ class JsonInventory(BagInventory):
         # each transfer providing data must at least have a PRESERVATION directory
         if flags[0] in path_roots:
             df["PRES_TYPE"] = path_roots
-            df["fileOriginalPath"] = clean_list
-            if "" in path_roots:
-                logging.warning(
-                    "Files outside of PRESERVATION or ACCESS directories will be ignored."
-                )
         else:
             df["PRES_TYPE"] = "PRESERVATION"
 
@@ -246,11 +244,7 @@ class JsonInventory(BagInventory):
         df["PATH"] = df["PATH"].apply(os.path.normpath)
         df["physical_path"] = df["PATH"].apply(self._tidy_path)
         df["fileOriginalName"] = df["PATH"].apply(self._normalise_file_original_name)
-        if carrier_id:
-            root_dir = os.path.join(self.root_dir, carrier_id)
-        else:
-            root_dir = self.root_dir
-        df["fileOriginalPath"] = df["PATH"].str.replace(root_dir, "")
+        df["fileOriginalPath"] = df["PATH"].str.replace(self.root_dir, "")
         return df
 
     def get_access_policy(self, df: pd.DataFrame) -> str:
