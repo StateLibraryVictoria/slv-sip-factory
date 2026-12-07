@@ -1,0 +1,8 @@
+Bag-Software-Agent: bagit.py v1.9.0 <https://github.com/LibraryOfCongress/bagit-python>
+Bagging-Date: 2026-12-07
+Contact-Name: Test
+External-Description: SC99999_carrier_sip_20261207
+External-Identifier: SC99999
+Internal-Sender-Identifier: 8be4df61-93ca-11d2-aa0d-00e098032b8cz
+Payload-Oxum: 0.7
+Source-Organization: State Library Victoria

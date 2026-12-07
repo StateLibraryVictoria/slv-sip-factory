@@ -1,0 +1,7 @@
+d41d8cd98f00b204e9800998ecf8427e  data/OM-1/ACCESS/folder_1/file02.txt
+d41d8cd98f00b204e9800998ecf8427e  data/OM-1/ACCESS/file01.txt
+d41d8cd98f00b204e9800998ecf8427e  data/OM-1/PRESERVATION/disc_image.bin
+d41d8cd98f00b204e9800998ecf8427e  data/OM-1/PRESERVATION/disc_image.cue
+d41d8cd98f00b204e9800998ecf8427e  data/OM-1/PRESERVATION/disc_image.log
+d41d8cd98f00b204e9800998ecf8427e  data/OM-2/PRESERVATION/my_disc.iso
+d41d8cd98f00b204e9800998ecf8427e  data/OM-2/PRESERVATION/my_disc.log
