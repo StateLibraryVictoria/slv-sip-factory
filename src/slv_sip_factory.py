@@ -5,6 +5,7 @@ import shutil
 import logging
 from pathlib import PurePath
 import json
+import pandas as pd
 from rosetta_sip_factory import sip_builder
 from pydnx import factory
 from src.sip_json_factory import JsonInventory
@@ -44,9 +45,16 @@ sip_builder._move_files_from_json = _move_files_from_json_fix
 
 
 class SlvSipFactory:
-    def __init__(self, validation_df=None, transfer_df=None, rosetta_access_map=None):
+    def __init__(
+        self,
+        validation_df=None,
+        transfer_df=None,
+        carrier_imaging_df=None,
+        rosetta_access_map=None,
+    ):
         self.validation_df = validation_df
         self.transfer_df = transfer_df
+        self.carrier_imaging_df = carrier_imaging_df
         self.rosetta_access_map = rosetta_access_map
 
     ## to do:
@@ -61,6 +69,7 @@ class SlvSipFactory:
         sip_title,
     ):
         events = self.compile_events(bag_uuid)
+        events = events.get("events")
         identifier = [
             {
                 "objectIdentifierType": "transferBagUUID",
@@ -86,12 +95,65 @@ class SlvSipFactory:
         sip_title=None,
         split_ies=False,
     ):
-        j = JsonInventory(
-            transfer_manifest, input_dir, rosetta_access_map=self.rosetta_access_map
-        )
-        events = self.compile_events(bag_uuid)
 
-        json_dict = j.build_rosetta_json(split_all_files=split_ies)
+        events = self.compile_events(bag_uuid)
+        carrier_events = events.get("carrier_events")
+        events = events.get("events")
+
+        if carrier_events:
+            print("Carrier events")
+            row_one = transfer_manifest.iloc[[0]]
+            for i in range(len(carrier_events)):
+                c_id = carrier_events[i].get("carrier_id")
+                c_record = carrier_events[i].get("record")
+                c_events = [c_record]
+                c_events.extend(events)
+                c_input_dir = os.path.join(input_dir, "data", c_id)
+                c_input_dir = c_input_dir[0].upper() + c_input_dir[1:]
+                logging.debug(f"Carrier input directory: {c_input_dir}")
+                c_manifest = transfer_manifest.iloc[
+                    transfer_manifest["FILE_PATH"].str.startswith(c_input_dir)
+                ]
+                logging.debug(c_manifest.FILE_PATH.to_list())
+                c_manifest = pd.concat([row_one, c_manifest], ignore_index=True)
+                logging.debug(c_manifest.head())
+                logging.debug(transfer_manifest.size)
+                logging.debug(c_manifest.size)
+                sip_title = f"{c_record.get('eventIdentifierValue')}"
+                self.build_records(
+                    transfer_manifest=c_manifest,
+                    input_dir=input_dir,
+                    split_ies=split_ies,
+                    output_dir=output_dir,
+                    sip_title=sip_title,
+                    events=c_events,
+                    carrier_id=c_id,
+                )
+        else:
+            self.build_records(
+                transfer_manifest, input_dir, split_ies, output_dir, sip_title, events
+            )
+
+    def build_records(
+        self,
+        transfer_manifest,
+        input_dir,
+        split_ies,
+        output_dir,
+        sip_title,
+        events,
+        carrier_id=None,
+    ):
+        j = JsonInventory(
+            transfer_manifest,
+            input_dir,
+            rosetta_access_map=self.rosetta_access_map,
+            type_flag_list=["PRESERVATION", "ACCESS"],
+        )
+
+        json_dict = j.build_rosetta_json(
+            split_all_files=split_ies, carrier_id=carrier_id
+        )
         json_list = json_dict.get("json")
         id_list = json_dict.get("record_ids")
         rights_list = json_dict.get("rights")
@@ -106,17 +168,24 @@ class SlvSipFactory:
         }
         for i in range(len(json_list)):
             safe_id = id_list[i].replace(":", "").replace("/", "-")
-            transfer_dir = os.path.join(output_dir, f"transfer_{safe_id}_{i+1}")
+            transfer_name = f"transfer_{safe_id}_{i+1}"
+            if carrier_id:
+                transfer_name = f"{transfer_name}_{carrier_id}"
+            transfer_dir = os.path.join(output_dir, transfer_name)
             os.mkdir(transfer_dir)
             dc = base_dc.copy()
             dc.update({"dc:relation": id_list[i]})
             record_data = json_list[i]
             access_rights = rights_list[i]
+            pres_master = record_data[0][1]
+            access_rep = record_data[1][1]
             if sip_title is not None and len(json_list) > 1:
                 sip_title = f"{sip_title}_{i+1}"
+
             sip_builder.build_sip_from_json(
                 ie_dmd_dict=[dc],
-                pres_master_json=record_data,
+                pres_master_json=pres_master,
+                access_derivative_json=access_rep,
                 eventList=events,
                 output_dir=transfer_dir,
                 sip_title=sip_title,
@@ -126,6 +195,7 @@ class SlvSipFactory:
     def compile_events(self, bag_uuid):
         creator = ConcreteEventCreator()
         events = []
+        carrier_imaging_events = []
         if self.validation_df is not None:
             validation_events = creator.build_events(
                 "validation", bag_uuid, self.validation_df
@@ -137,8 +207,13 @@ class SlvSipFactory:
                 "transfer", bag_uuid, self.transfer_df
             )
             events.extend(transfer_events)
-        logging.debug(events)
-        return events
+
+        if self.carrier_imaging_df is not None:
+            carrier_imaging_events = creator.build_events(
+                "carrier", bag_uuid, self.carrier_imaging_df
+            )
+
+        return {"events": events, "carrier_events": carrier_imaging_events}
 
     def update_filenames(self, transfer_dir, mets_filename="mets.xml"):
         transfers = os.listdir(transfer_dir)
