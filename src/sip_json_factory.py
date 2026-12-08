@@ -57,6 +57,14 @@ class JsonInventory(BagInventory):
             state_coll_df = self.build_rosetta_json_file_IEs(state_coll_df)
         return state_coll_df
 
+    def _get_title(self, df: pd.DataFrame) -> str:
+        title = list(set(df["TITLE"].to_list()))
+        if "" in title:
+            title.remove("")
+        if len(title) == 0:
+            return None
+        return "-".join(title)
+
     def build_rosetta_json_carrier_IE(self, df: pd.DataFrame, carrier_id) -> dict:
         ids = list(set(df["SYSTEM_ID"].to_list()))
         logging.debug("Building carrier IEs")
@@ -67,7 +75,12 @@ class JsonInventory(BagInventory):
         working_df = df[df["SYSTEM_ID"] == ids[0]]
         data = self.build_representations(working_df, carrier_id=carrier_id)
         rights = self.build_rights(working_df)
-        rosetta_data = {"json": [data], "record_ids": ids, "rights": [rights]}
+        rosetta_data = {
+            "json": [data],
+            "record_ids": ids,
+            "rights": [rights],
+            "title": [self._get_title(working_df)],
+        }
         logging.debug("Rosetta data:")
         logging.debug(rosetta_data)
         return rosetta_data
@@ -75,6 +88,7 @@ class JsonInventory(BagInventory):
     def build_rosetta_json_file_IEs(self, df: pd.DataFrame) -> dict:
         json_list = []
         rights_list = []
+        title_list = []
         ids = df["SYSTEM_ID"].to_list()
         for i in range(len(ids)):
             working_df = df.iloc[[i]]
@@ -82,7 +96,13 @@ class JsonInventory(BagInventory):
             json_list.append(data)
             rights = self.build_rights(working_df)
             rights_list.append(rights)
-        rosetta_data = {"json": json_list, "record_ids": ids, "rights": rights_list}
+            title_list.append(self._get_title(working_df))
+        rosetta_data = {
+            "json": json_list,
+            "record_ids": ids,
+            "rights": rights_list,
+            "title": title_list,
+        }
         return rosetta_data
 
     def build_rosetta_json_record_IEs(self, df: pd.DataFrame) -> dict:
@@ -94,6 +114,7 @@ class JsonInventory(BagInventory):
         json_list = []
         rights_list = []
         state_coll_df = df
+        title_list = []
         logging.info(f"Processing {state_coll_df.count} records")
         unique_ids = list(set(state_coll_df["SYSTEM_ID"].to_list()))
         logging.info(f"Processing {len(unique_ids)} records into individual IEs")
@@ -103,10 +124,12 @@ class JsonInventory(BagInventory):
             json_list.append(data)
             rights = self.build_rights(working_df)
             rights_list.append(rights)
+            title_list.append(self._get_title(working_df))
         rosetta_data = {
             "json": json_list,
             "record_ids": unique_ids,
             "rights": rights_list,
+            "title": title_list,
         }
         return rosetta_data
 

@@ -161,6 +161,7 @@ class SlvSipFactory:
         logging.debug(json_list)
         id_list = json_dict.get("record_ids")
         rights_list = json_dict.get("rights")
+        title_list = json_dict.get("title")
         bag_info = j.load_bag_info()
         description = bag_info.get("External-Description")[0]
         date_submitted = bag_info.get("Bagging-Date")[0]
@@ -172,6 +173,7 @@ class SlvSipFactory:
         }
         for i in range(len(json_list)):
             safe_id = id_list[i].replace(":", "").replace("/", "-")
+            title = title_list[i]
             transfer_name = f"transfer_{safe_id}_{i+1}"
             if carrier_id:
                 transfer_name = f"{transfer_name}_{carrier_id}"
@@ -179,6 +181,8 @@ class SlvSipFactory:
             os.mkdir(transfer_dir)
             dc = base_dc.copy()
             dc.update({"dc:relation": id_list[i]})
+            if title is not None:
+                dc.update({"dc:title": title})
             record_data = json_list[i]
             access_rights = rights_list[i]
             pres_master = record_data[0][1]
