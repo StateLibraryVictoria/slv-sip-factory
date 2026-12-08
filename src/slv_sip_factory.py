@@ -56,6 +56,7 @@ class SlvSipFactory:
         self.transfer_df = transfer_df
         self.carrier_imaging_df = carrier_imaging_df
         self.rosetta_access_map = rosetta_access_map
+        self.transfer_names = []
 
     ## to do:
     # renaming
@@ -203,6 +204,7 @@ class SlvSipFactory:
                 sip_title=sip_title,
                 accessRightsPolicy=access_rights,
             )
+            self.transfer_names.append(transfer_name)
 
     def compile_events(self, bag_uuid):
         creator = ConcreteEventCreator()
@@ -228,12 +230,11 @@ class SlvSipFactory:
         return {"events": events, "carrier_events": carrier_imaging_events}
 
     def update_filenames(self, transfer_dir, mets_filename="mets.xml"):
-        transfers = os.listdir(transfer_dir)
-        logging.debug(transfers)
-        for transfer in transfers:
+        for transfer in self.transfer_names:
             transfer_path = os.path.join(transfer_dir, transfer)
             logging.debug(transfer_path)
             if os.path.isdir(transfer_path):
+                logging.info(f"Updating filenames for transfer: {transfer}")
                 self.move_rename_files(transfer_path, mets_filename=mets_filename)
 
     def move_rename_files(self, root_directory, mets_filename="mets.xml"):
