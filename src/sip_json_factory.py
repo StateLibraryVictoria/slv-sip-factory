@@ -47,17 +47,24 @@ class JsonInventory(BagInventory):
         state_coll_df = self.df[self.df["DECISION"] == "retain-state-collection"]
         # drop things that aren't files as Rosetta can't handle them.
         state_coll_df = state_coll_df[state_coll_df["TYPE"] == "File"]
+        split_setting = None
+        if "IE_CODE" in state_coll_df.columns:
+            split_setting = list(set(state_coll_df["IE_CODE"].to_list()))
         if carrier_id:
-            state_coll_df = self.build_rosetta_json_carrier_IE(
+            rosetta_json = self.build_rosetta_json_carrier_IE(
                 state_coll_df, carrier_id=carrier_id
             )
+        elif split_setting == ["SPLIT"]:
+            rosetta_json = self.build_rosetta_json_file_IEs(state_coll_df)
         elif not split_all_files:
-            state_coll_df = self.build_rosetta_json_record_IEs(state_coll_df)
+            rosetta_json = self.build_rosetta_json_record_IEs(state_coll_df)
         else:
-            state_coll_df = self.build_rosetta_json_file_IEs(state_coll_df)
-        return state_coll_df
+            rosetta_json = self.build_rosetta_json_file_IEs(state_coll_df)
+        return rosetta_json
 
     def _get_title(self, df: pd.DataFrame) -> str:
+        if "TITLE" not in df.columns:
+            return None
         title = list(set(df["TITLE"].to_list()))
         if "" in title:
             title.remove("")
@@ -236,11 +243,12 @@ class JsonInventory(BagInventory):
         flag_map = {}
 
         # handle access coded using REPRESENTATION field
-        current_pres_types = list(set(df["REPRESENTATION"].to_list()))
-        current_pres_types = [x.upper() for x in current_pres_types]
-        if flags[0] in current_pres_types:
-            df["PRES_TYPE"] = df["REPRESENTATION"].str.upper()
-            return df
+        if "REPRESENTATION" in df.columns:
+            current_pres_types = list(set(df["REPRESENTATION"].to_list()))
+            current_pres_types = [x.upper() for x in current_pres_types]
+            if flags[0] in current_pres_types:
+                df["PRES_TYPE"] = df["REPRESENTATION"].str.upper()
+                return df
 
         # handle access stored in folder staging
         path_list = df["fileOriginalPath"].to_list()
