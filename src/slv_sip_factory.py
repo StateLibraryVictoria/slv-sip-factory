@@ -103,19 +103,21 @@ class SlvSipFactory:
         if carrier_events:
             print("Carrier events")
             row_one = transfer_manifest.iloc[[0]]
+            root = row_one.FILE_PATH.to_list()[0]
             for i in range(len(carrier_events)):
                 c_id = carrier_events[i].get("carrier_id")
                 c_record = carrier_events[i].get("record")
                 c_events = [c_record]
                 c_events.extend(events)
-                c_input_dir = os.path.join(input_dir, "data", c_id)
-                c_input_dir = c_input_dir[0].upper() + c_input_dir[1:]
+                c_input_dir = os.path.join(root, c_id)
                 logging.debug(f"Carrier input directory: {c_input_dir}")
+                logging.debug(f"Transfer manifest root directory: {root}")
                 c_manifest = transfer_manifest.iloc[
                     transfer_manifest["FILE_PATH"].str.startswith(c_input_dir)
                 ]
+                logging.debug("Carrier manifest filepath list:")
                 logging.debug(c_manifest.FILE_PATH.to_list())
-                c_manifest = pd.concat([row_one, c_manifest], ignore_index=True)
+                c_manifest = pd.concat([row_one, c_manifest])
                 logging.debug(c_manifest.head())
                 logging.debug(transfer_manifest.size)
                 logging.debug(c_manifest.size)
@@ -123,7 +125,7 @@ class SlvSipFactory:
                 self.build_records(
                     transfer_manifest=c_manifest,
                     input_dir=input_dir,
-                    split_ies=split_ies,
+                    split_ies=False,
                     output_dir=output_dir,
                     sip_title=sip_title,
                     events=c_events,
@@ -155,6 +157,8 @@ class SlvSipFactory:
             split_all_files=split_ies, carrier_id=carrier_id
         )
         json_list = json_dict.get("json")
+        logging.debug("Json list")
+        logging.debug(json_list)
         id_list = json_dict.get("record_ids")
         rights_list = json_dict.get("rights")
         bag_info = j.load_bag_info()
@@ -178,7 +182,11 @@ class SlvSipFactory:
             record_data = json_list[i]
             access_rights = rights_list[i]
             pres_master = record_data[0][1]
+            logging.debug("PRESERVATION MASTER JSON")
+            logging.debug(pres_master)
             access_rep = record_data[1][1]
+            logging.debug("ACCESS REP JSON")
+            logging.debug(access_rep)
             if sip_title is not None and len(json_list) > 1:
                 sip_title = f"{sip_title}_{i+1}"
 
@@ -268,7 +276,6 @@ class SlvSipFactory:
                     )
                     logging.info("File copied.")
                 except Exception as e:
-                    print(f"Error copying file: {root+ext}. Error message: {e}")
                     logging.error(f"Error copying file: {root+ext}. Error message: {e}")
             else:  # Percent encodes all other refs.
                 fl.attrib["{http://www.w3.org/1999/xlink}href"] = urllib.parse.quote(
