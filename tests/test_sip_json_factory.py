@@ -2,6 +2,7 @@ from src.sip_json_factory import JsonInventory
 import json
 import os
 import pytest
+import pandas as pd
 
 
 @pytest.fixture
@@ -76,7 +77,7 @@ def test_update_rosetta_paths_with_carriers_has_expected_original_paths(
 ):
     j = JsonInventory(report_for_transfer_5_one_ark, root_dir=SC_transfer_5)
     df = j.df.iloc[j.df["TYPE"] == "File"]
-    df = j.update_rosetta_paths(df, "OM-1")
+    df = j.update_rosetta_paths(df)
     paths = df["fileOriginalPath"].to_list()
     expected = [
         "\\OM-1\\ACCESS\\file01.txt",
@@ -343,3 +344,91 @@ def test_build_representation_tags_reps_in_order(report_for_transfer_4, SC_trans
     labels = [x[0] for x in data]
     expected = ["PRESERVATION", "ACCESS"]
     assert labels == expected
+
+
+def test_build_representation_parses_carrier_with_pres_and_access(
+    report_for_transfer_5_one_ark, SC_transfer_5
+):
+    j = JsonInventory(
+        report_for_transfer_5_one_ark,
+        SC_transfer_5,
+        type_flag_list=["PRESERVATION", "ACCESS"],
+    )
+    row_one = j.df.iloc[[0]]
+    filter = os.path.join(SC_transfer_5, "data", "OM-1")
+    filter = filter[0].upper() + filter[1:]
+    print(filter)
+    df = j.df.iloc[j.df.FILE_PATH.str.startswith(filter)]
+    df = df.iloc[df.TYPE == "File"]
+    df = pd.concat([row_one, df])
+    data = j.build_representations(df, carrier_id="OM-1")
+    print(data)
+    labels = [x[0] for x in data]
+    expected = ["PRESERVATION", "ACCESS"]
+    contents = [x[1] for x in data]
+
+    assert labels == expected
+    for c in contents:
+        assert c is not None
+    files = json.loads(contents[0])
+    filenames = [x.get("fileOriginalName") for x in files]
+    filenames.sort()
+    expected = ["disc_image.bin", "disc_image.cue", "disc_image.log"]
+    expected.sort()
+    assert expected == filenames
+    files = json.loads(contents[1])
+    filenames = [x.get("fileOriginalName") for x in files]
+    filenames.sort()
+    expected = ["file01.txt", "file02.txt"]
+    expected.sort()
+    assert expected == filenames
+
+
+def test_build_representation_parses_carrier_with_pres_only(
+    report_for_transfer_5_one_ark, SC_transfer_5
+):
+    j = JsonInventory(
+        report_for_transfer_5_one_ark,
+        SC_transfer_5,
+        type_flag_list=["PRESERVATION", "ACCESS"],
+    )
+    row_one = j.df.iloc[[0]]
+    filter = os.path.join(SC_transfer_5, "data", "OM-2")
+    filter = filter[0].upper() + filter[1:]
+    print(filter)
+    df = j.df.iloc[j.df.FILE_PATH.str.startswith(filter)]
+    df = df.iloc[df.TYPE == "File"]
+    df = pd.concat([row_one, df])
+    data = j.build_representations(df, carrier_id="OM-2")
+    print(data)
+    labels = [x[0] for x in data]
+    expected = ["PRESERVATION", "ACCESS"]
+    contents = [x[1] for x in data]
+
+    assert labels == expected
+    assert contents[0] is not None
+    assert contents[1] is None
+    files = json.loads(contents[0])
+    filenames = [x.get("fileOriginalName") for x in files]
+    filenames.sort()
+    expected = ["my_disc.iso", "my_disc.log"]
+    expected.sort()
+    assert expected == filenames
+
+
+def test_build_rosetta_json_parses_carriers_with_pres_only(
+    report_for_transfer_5_one_ark, SC_transfer_5
+):
+    j = JsonInventory(
+        report_for_transfer_5_one_ark,
+        SC_transfer_5,
+        type_flag_list=["PRESERVATION", "ACCESS"],
+    )
+    data = j.build_rosetta_json(False, "OM-2")
+    data = data.get("json")
+    pres = data[0][0][1]
+    # json string contains both files
+    assert '"fileOriginalName":"my_disc.iso"' in pres
+    assert '"fileOriginalName":"my_disc.log"' in pres
+    # no access copy
+    assert data[0][1][1] is None
