@@ -89,7 +89,7 @@ class CarrierImagingEvent(DepositEvent):
         event_df = self.df.loc[self.df["BAG_UUID"] == self.uuid]
         if event_df.size == 0:
             return None
-        logging.info(f"Carriers in transfer: {event_df.size}")
+        logging.info(f"Carriers in transfer: {len(event_df.index)}")
         event_df = event_df.astype(str)
         event_df["ERRORS"] = event_df["ERRORS"].fillna("No errors")
         event_df = event_df.fillna("")
