@@ -59,6 +59,7 @@ class JsonInventory(BagInventory):
 
     def build_rosetta_json_carrier_IE(self, df: pd.DataFrame, carrier_id) -> dict:
         ids = list(set(df["SYSTEM_ID"].to_list()))
+        logging.debug("Building carrier IEs")
         logging.debug(ids)
         if len(ids) > 1:
             logging.error("Too many identifiers for carrier.")
@@ -67,6 +68,7 @@ class JsonInventory(BagInventory):
         data = self.build_representations(working_df, carrier_id=carrier_id)
         rights = self.build_rights(working_df)
         rosetta_data = {"json": [data], "record_ids": ids, "rights": [rights]}
+        logging.debug("Rosetta data:")
         logging.debug(rosetta_data)
         return rosetta_data
 
@@ -131,9 +133,11 @@ class JsonInventory(BagInventory):
         """
         if update_paths:
             logging.info(f"Updating paths for df with carrier id: {carrier_id}")
-            df = self.update_rosetta_paths(df, carrier_id=carrier_id)
-        df = self.process_type(df)
+            df = self.update_rosetta_paths(df)
+        df = self.process_type(df, carrier_id)
         flags = list(set(df["PRES_TYPE"].to_list()))
+        logging.debug("Flags")
+        logging.debug(flags)
         if "" in flags:
             flags.remove("")
         if len(flags) > 2:
@@ -143,10 +147,10 @@ class JsonInventory(BagInventory):
             return None
         else:
             pres_df = df.loc[df["PRES_TYPE"] == "PRESERVATION"]
-            pres_json = self.build_representation(pres_df, False)
+            pres_json = self.build_representation(pres_df, update_paths=False)
             if "ACCESS" in flags:
                 access_df = df.loc[df["PRES_TYPE"] == "ACCESS"]
-                access_json = self.build_representation(access_df, False)
+                access_json = self.build_representation(access_df, update_paths=False)
             else:
                 access_json = None
 
@@ -201,44 +205,50 @@ class JsonInventory(BagInventory):
             return p[1:]
         return p
 
-    def process_type(self, df) -> pd.DataFrame:
+    def process_type(self, df, carrier_id=None) -> pd.DataFrame:
         if self.type_flag_list is None:
             df["PRES_TYPE"] = "PRESERVATION"
             return df
         flags = self.type_flag_list
+        flag_map = {}
 
         path_list = df["fileOriginalPath"].to_list()
-        print(path_list)
-        # first path is always empty
-        path_list = path_list[1:]
-        clean_list = [""]
-        path_roots = [""]
+        logging.debug("Process type path list:")
+        logging.debug(path_list)
+        # first path could be empty
+        if path_list[0] == "":
+            path_list = path_list[1:]
+            path_roots = [""]
+        else:
+            path_roots = []
         for p in path_list:
             p = self._test_path(p)
-            print(p)
+            logging.debug("Testing path")
+            logging.debug(p)
             if p is None:
                 df["PRES_TYPE"] = "PRESERVATION"
                 return df
-            is_flag = False
+            matched_part = ""
             for f in flags:
                 if p[0] == f:
-                    is_flag = True
-            if is_flag:
-                path_roots.append(p[0])
-                clean_list.append(os.path.join(*p[1:]))
-            else:
-                path_roots.append("")
-                clean_list.append(os.path.join(*p[0:]))
+                    matched_part = p[0]
+                elif p[0] == carrier_id and p[1] == f:
+                    matched_part = p[1]
+
+            path_roots.append(matched_part)
 
         # each transfer providing data must at least have a PRESERVATION directory
         if flags[0] in path_roots:
             df["PRES_TYPE"] = path_roots
         else:
+            logging.warning(
+                f"Preservation directory flag not supplied. Processing all files as preservation masters."
+            )
             df["PRES_TYPE"] = "PRESERVATION"
 
         return df
 
-    def update_rosetta_paths(self, df: pd.DataFrame, carrier_id=None):
+    def update_rosetta_paths(self, df: pd.DataFrame):
         logging.debug("Updating Rosetta paths")
         df["PATH"] = df["PATH"].apply(unquote)
         df["PATH"] = df["PATH"].apply(os.path.normpath)
