@@ -212,6 +212,14 @@ class JsonInventory(BagInventory):
         flags = self.type_flag_list
         flag_map = {}
 
+        # handle access coded using REPRESENTATION field
+        current_pres_types = list(set(df["REPRESENTATION"].to_list()))
+        current_pres_types = [x.upper() for x in current_pres_types]
+        if flags[0] in current_pres_types:
+            df["PRES_TYPE"] = df["REPRESENTATION"].str.upper()
+            return df
+
+        # handle access stored in folder staging
         path_list = df["fileOriginalPath"].to_list()
         logging.debug("Process type path list:")
         logging.debug(path_list)
