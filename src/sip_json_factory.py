@@ -286,7 +286,9 @@ class JsonInventory(BagInventory):
             self._normalise_timestamp_date
         )
         df["MD5"] = df["fileOriginalPath"].apply(self._get_md5)
-        df["fileSizeBytes"] = df["SIZE"].astype(str)
+        df["SIZE"] = df["SIZE"].fillna(0)
+        df["fileSizeBytes"] = df["SIZE"].astype(int)
+        df["fileSizeBytes"] = df["fileSizeBytes"].astype(str)
         return df
 
     def _normalise_physical_path(self, path: str) -> str:
