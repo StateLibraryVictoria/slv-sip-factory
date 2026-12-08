@@ -1,6 +1,7 @@
 import os
 from src.slv_sip_factory import SlvSipFactory
 from conftest import COMMON_BAG_UUID
+import pandas as pd
 
 
 def test_slv_sip_factory_compiles_events(transfer_df, big_validation_df):
@@ -254,6 +255,61 @@ def test_applies_access_highest_policy_when_data_is_empty(
             elif "</mets:rightsMD>" in line:
                 break
         assert line_found
+
+
+def test_build_records_with_carriers(
+    report_for_transfer_5_one_ark,
+    SC_transfer_5,
+    tmp_path,
+    transfer_df,
+    big_validation_df,
+    carrier_transfer_df,
+):
+    uuid = "8be4df61-93ca-11d2-aa0d-00e098032b8cz"
+    output_dir = tmp_path / "folder"
+    output_dir.mkdir()
+    factory = SlvSipFactory(
+        validation_df=big_validation_df,
+        transfer_df=transfer_df,
+        carrier_imaging_df=carrier_transfer_df,
+        rosetta_access_map={100: "LOW-RISK", 200: "HIGH-RISK"},
+    )
+    row_one = report_for_transfer_5_one_ark.iloc[[0]]
+    root = row_one.FILE_PATH.to_list()[0]
+    relative = os.path.join(root, "OM-2")
+    om_2_df = report_for_transfer_5_one_ark.iloc[
+        report_for_transfer_5_one_ark["FILE_PATH"].str.startswith(relative)
+    ]
+    om_2_df = pd.concat([row_one, om_2_df])
+    factory.build_records(
+        transfer_manifest=report_for_transfer_5_one_ark,
+        input_dir=SC_transfer_5,
+        split_ies=False,
+        output_dir=output_dir,
+        sip_title="test",
+        events=None,
+        carrier_id="OM-2",
+    )
+    transfer_two = os.listdir(output_dir)[0]
+    manifest = os.path.join(output_dir, transfer_two, "content", "mets.xml")
+    assert os.path.exists(manifest)
+    om_2_dir = os.path.join(
+        output_dir, transfer_two, "content", "streams", "OM-2", "PRESERVATION"
+    )
+    preservation_files = [
+        os.path.join(
+            om_2_dir,
+            "my_disc.iso",
+        ),
+        os.path.join(
+            om_2_dir,
+            "my_disc.log",
+        ),
+    ]
+    preservation_files_two = os.listdir(om_2_dir)
+    assert len(preservation_files_two) == 2
+    for file in preservation_files:
+        assert os.path.exists(file)
 
 
 def test_build_sip_with_carriers(
