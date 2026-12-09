@@ -100,6 +100,13 @@ class SlvSipFactory:
         events = self.compile_events(bag_uuid)
         carrier_events = events.get("carrier_events")
         events = events.get("events")
+        ie_codes = None
+        if "IE_CODE" in transfer_manifest.columns:
+            ie_codes = list(set(transfer_manifest["IE_CODE"].to_list()))
+            if "" in ie_codes:
+                ie_codes.remove("")
+            if len(ie_codes) < 2:
+                ie_codes = None
 
         if carrier_events:
             print("Carrier events")
@@ -122,16 +129,36 @@ class SlvSipFactory:
                 logging.debug(c_manifest.head())
                 logging.debug(transfer_manifest.size)
                 logging.debug(c_manifest.size)
-                sip_title = f"{c_record.get('eventIdentifierValue')}"
+                this_sip_title = f"{c_record.get('eventIdentifierValue')}"
                 self.build_records(
                     transfer_manifest=c_manifest,
                     input_dir=input_dir,
                     split_ies=False,
                     output_dir=output_dir,
-                    sip_title=sip_title,
+                    sip_title=this_sip_title,
                     events=c_events,
                     carrier_id=c_id,
                 )
+        elif ie_codes:
+            logging.info(f"Processing {len(ie_codes)} coded IEs")
+            row_one = transfer_manifest.iloc[[0]]
+            for code in ie_codes:
+                ie_df = transfer_manifest.iloc[transfer_manifest["IE_CODE"] == code]
+                manifest = pd.concat([row_one, ie_df])
+                if sip_title:
+                    this_sip_title = f"{sip_title}_IE_{code}"
+                else:
+                    this_sip_title = f"transfer_IE_{code}"
+                self.build_records(
+                    transfer_manifest=manifest,
+                    input_dir=input_dir,
+                    split_ies=False,
+                    output_dir=output_dir,
+                    sip_title=this_sip_title,
+                    events=events,
+                    split_sips=True,
+                )
+
         else:
             self.build_records(
                 transfer_manifest, input_dir, split_ies, output_dir, sip_title, events
