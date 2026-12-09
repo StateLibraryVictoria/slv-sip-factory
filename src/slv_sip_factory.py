@@ -95,6 +95,7 @@ class SlvSipFactory:
         transfer_manifest,
         sip_title=None,
         split_ies=False,
+        split_sips=True,
     ):
 
         events = self.compile_events(bag_uuid)
@@ -161,7 +162,13 @@ class SlvSipFactory:
 
         else:
             self.build_records(
-                transfer_manifest, input_dir, split_ies, output_dir, sip_title, events
+                transfer_manifest,
+                input_dir,
+                split_ies,
+                output_dir,
+                sip_title,
+                events,
+                split_sips=True,
             )
 
     def build_records(
@@ -173,6 +180,7 @@ class SlvSipFactory:
         sip_title,
         events,
         carrier_id=None,
+        split_sips=True,
     ):
         j = JsonInventory(
             transfer_manifest,
@@ -199,39 +207,76 @@ class SlvSipFactory:
             "dc:dateSubmitted": date_submitted,
             "dc:isPartOf": is_part_of,
         }
-        for i in range(len(json_list)):
-            safe_id = id_list[i].replace(":", "").replace("/", "-")
-            title = title_list[i]
-            transfer_name = f"transfer_{safe_id}_{i+1}"
-            if carrier_id:
-                transfer_name = f"{transfer_name}_{carrier_id}"
-            transfer_dir = os.path.join(output_dir, transfer_name)
-            os.mkdir(transfer_dir)
-            dc = base_dc.copy()
-            dc.update({"dc:relation": id_list[i]})
-            if title is not None:
-                dc.update({"dc:title": title})
-            record_data = json_list[i]
-            access_rights = rights_list[i]
-            pres_master = record_data[0][1]
-            logging.debug("PRESERVATION MASTER JSON")
-            logging.debug(pres_master)
-            access_rep = record_data[1][1]
-            logging.debug("ACCESS REP JSON")
-            logging.debug(access_rep)
-            if sip_title is not None and len(json_list) > 1:
-                sip_title = f"{sip_title}_{i+1}"
+        if split_sips:
+            for i in range(len(json_list)):
+                safe_id = id_list[i].replace(":", "").replace("/", "-")
+                title = title_list[i]
+                transfer_name = f"transfer_{safe_id}_{i+1}"
+                if carrier_id:
+                    transfer_name = f"{transfer_name}_{carrier_id}"
+                transfer_dir = os.path.join(output_dir, transfer_name)
+                if os.path.exists(transfer_dir):
+                    existing = os.listdir(output_dir)
+                    transfer_name = f"{transfer_name}_{len(existing)}"
+                    transfer_dir = os.path.join(output_dir, transfer_name)
+                os.mkdir(transfer_dir)
+                dc = base_dc.copy()
+                dc.update({"dc:relation": id_list[i]})
+                if title is not None:
+                    dc.update({"dc:title": title})
+                record_data = json_list[i]
+                access_rights = rights_list[i]
+                pres_master = record_data[0][1]
+                logging.debug("PRESERVATION MASTER JSON")
+                logging.debug(pres_master)
+                access_rep = record_data[1][1]
+                logging.debug("ACCESS REP JSON")
+                logging.debug(access_rep)
+                if sip_title is not None and len(json_list) > 1:
+                    sip_title = f"{sip_title}_{i+1}"
 
-            sip_builder.build_sip_from_json(
-                ie_dmd_dict=[dc],
-                pres_master_json=pres_master,
-                access_derivative_json=access_rep,
-                eventList=events,
-                output_dir=transfer_dir,
-                sip_title=sip_title,
-                accessRightsPolicy=access_rights,
-            )
-            self.transfer_names.append(transfer_name)
+                sip_builder.build_sip_from_json(
+                    ie_dmd_dict=[dc],
+                    pres_master_json=pres_master,
+                    access_derivative_json=access_rep,
+                    eventList=events,
+                    output_dir=transfer_dir,
+                    sip_title=sip_title,
+                    accessRightsPolicy=access_rights,
+                )
+                self.transfer_names.append(transfer_name)
+            else:
+                mets_names = []
+                pres_json = []
+                access_json = []
+                dc_list = []
+                for i in range(len(json_list)):
+                    safe_id = id_list[i].replace(":", "").replace("/", "-")
+                    title = title_list[i]
+                    mets_name = f"transfer_{safe_id}_{i+1}"
+                    if mets_name in mets_names:
+                        mets_name = f"transfer_{safe_id}_{len(mets_names)+1}"
+                        mets_names.append(mets_name)
+                    if carrier_id:
+                        transfer_name = f"{transfer_name}_{carrier_id}"
+                    title = title_list[i]
+                    this_dc = base_dc.copy()
+                    this_dc.update({"dc:relation": id_list[i]})
+                    if title:
+                        this_dc.update({"dc:relation": id_list[i]})
+                    dc_list.append(this_dc)
+                    pres_json.append(json_list[i][0][1])
+                    access_json.append(json_list[i][1][1])
+                sip_builder.build_sip_from_json(
+                    ie_dmd_dict=dc_list,
+                    pres_master_json=pres_json,
+                    access_derivative_json=access_json,
+                    eventList=events,
+                    mets_filename=mets_names,
+                    output_dir=output_dir,
+                    accessRightsPolicy=rights_list,
+                    sip_title=sip_title,
+                )
 
     def compile_events(self, bag_uuid):
         creator = ConcreteEventCreator()
