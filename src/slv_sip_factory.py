@@ -57,6 +57,7 @@ class SlvSipFactory:
         self.carrier_imaging_df = carrier_imaging_df
         self.rosetta_access_map = rosetta_access_map
         self.transfer_names = []
+        self.is_carrier = []
 
     ## to do:
     # renaming
@@ -240,6 +241,32 @@ class SlvSipFactory:
                 accessRightsPolicy=access_rights,
             )
             self.transfer_names.append(transfer_name)
+            self.is_carrier.append(carrier_id)
+            mets_filename = os.path.join(transfer_dir, "content", "mets.xml")
+            self.update_mets(carrier_id, mets_filepath=mets_filename)
+
+    def update_mets(self, carrier_id, mets_filepath):
+        mets = ET.parse(mets_filepath)
+        ns = {"mets": "http://www.loc.gov/METS/"}
+
+        for original_path in mets.findall(
+            './/{http://www.exlibrisgroup.com/dps/dnx}key[@id="fileOriginalPath"]'
+        ):
+            p = PurePath(original_path.text).parts
+            if p[0] == "\\":
+                p = p[1:]
+            if carrier_id:
+                if p[0] == carrier_id:
+                    p = p[1:]
+            if p[0] == "ACCESS" or p[0] == "PRESERVATION":
+                p = p[1:]
+            p = PurePath(*p).as_posix()
+            original_path.text = p
+        # remove carrier ids from originalFilePath
+        # remove PRESERVATION / ACCESS directories from originalFilePath
+        # update structmap
+        with open(mets_filepath, "wb") as mf:
+            mf.write(ET.tostring(mets, xml_declaration=True, encoding="utf-8"))
 
     def compile_events(self, bag_uuid):
         creator = ConcreteEventCreator()
