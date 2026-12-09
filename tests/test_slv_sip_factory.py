@@ -1,9 +1,8 @@
 import os
-import pytest
 from src.slv_sip_factory import SlvSipFactory
 from conftest import COMMON_BAG_UUID
 import pandas as pd
-import pathlib
+from shutil import copy
 
 
 def test_slv_sip_factory_compiles_events(transfer_df, big_validation_df):
@@ -408,3 +407,24 @@ def test_build_sip_with_carriers(
     assert len(preservation_files_two) == 2
     for file in access_files:
         assert os.path.exists(file)
+
+
+# test update mets
+def test_update_mets_removes_carriers_from_fileOriginalPath(
+    transfer_df,
+    tmp_path,
+    big_validation_df,
+):
+    mets_file = os.path.join("tests", "test_data", "packed_sip_0.xml")
+    copy(mets_file, tmp_path)
+    mets_file = os.path.join(tmp_path, "packed_sip_0.xml")
+    factory = SlvSipFactory(validation_df=big_validation_df, transfer_df=transfer_df)
+    factory.update_mets("OM-1", mets_file)
+    expected_strings = [
+        '<key id="fileOriginalPath">file01.txt</key>',
+        '<key id="fileOriginalPath">folder_1/file02.txt</key>',
+    ]
+    with open(mets_file, "r") as mets:
+        text = mets.read()
+        for s in expected_strings:
+            assert s in text
