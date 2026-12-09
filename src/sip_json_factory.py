@@ -36,9 +36,9 @@ class JsonInventory(BagInventory):
     def build_rosetta_json(self, split_all_files=False, carrier_id=None) -> dict:
         """Returns lists of json and system information.
 
-        Returns dict with keys 'json', 'record_ids', and 'rights' containing lists of respective values
+        Returns dict with keys 'json', 'record_ids', 'rights', and 'title' containing lists of respective values
 
-        'json' contains a list of represnetations in the form [(type, data)]
+        'json' contains a list of represnetations in the form [(representation_type, data)]
 
         split_all_files: bool - use to generate one IE per file. Otherwise splits by unique record id.
         """
