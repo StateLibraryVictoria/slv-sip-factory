@@ -95,7 +95,6 @@ class SlvSipFactory:
         transfer_manifest,
         sip_title=None,
         split_ies=False,
-        split_sips=True,
     ):
 
         events = self.compile_events(bag_uuid)
@@ -157,7 +156,6 @@ class SlvSipFactory:
                     output_dir=output_dir,
                     sip_title=this_sip_title,
                     events=events,
-                    split_sips=True,
                 )
 
         else:
@@ -168,7 +166,6 @@ class SlvSipFactory:
                 output_dir,
                 sip_title,
                 events,
-                split_sips=True,
             )
 
     def build_records(
@@ -180,7 +177,6 @@ class SlvSipFactory:
         sip_title,
         events,
         carrier_id=None,
-        split_sips=True,
     ):
         j = JsonInventory(
             transfer_manifest,
@@ -207,76 +203,43 @@ class SlvSipFactory:
             "dc:dateSubmitted": date_submitted,
             "dc:isPartOf": is_part_of,
         }
-        if split_sips:
-            for i in range(len(json_list)):
-                safe_id = id_list[i].replace(":", "").replace("/", "-")
-                title = title_list[i]
-                transfer_name = f"transfer_{safe_id}_{i+1}"
-                if carrier_id:
-                    transfer_name = f"{transfer_name}_{carrier_id}"
+        for i in range(len(json_list)):
+            safe_id = id_list[i].replace(":", "").replace("/", "-")
+            title = title_list[i]
+            transfer_name = f"transfer_{safe_id}_{i+1}"
+            if carrier_id:
+                transfer_name = f"{transfer_name}_{carrier_id}"
+            transfer_dir = os.path.join(output_dir, transfer_name)
+            if os.path.exists(transfer_dir):
+                existing = os.listdir(output_dir)
+                transfer_name = f"{transfer_name}_{len(existing)}"
                 transfer_dir = os.path.join(output_dir, transfer_name)
-                if os.path.exists(transfer_dir):
-                    existing = os.listdir(output_dir)
-                    transfer_name = f"{transfer_name}_{len(existing)}"
-                    transfer_dir = os.path.join(output_dir, transfer_name)
-                os.mkdir(transfer_dir)
-                dc = base_dc.copy()
-                dc.update({"dc:relation": id_list[i]})
-                if title is not None:
-                    dc.update({"dc:title": title})
-                record_data = json_list[i]
-                access_rights = rights_list[i]
-                pres_master = record_data[0][1]
-                logging.debug("PRESERVATION MASTER JSON")
-                logging.debug(pres_master)
-                access_rep = record_data[1][1]
-                logging.debug("ACCESS REP JSON")
-                logging.debug(access_rep)
-                if sip_title is not None and len(json_list) > 1:
-                    sip_title = f"{sip_title}_{i+1}"
+            os.mkdir(transfer_dir)
+            dc = base_dc.copy()
+            dc.update({"dc:relation": id_list[i]})
+            if title is not None:
+                dc.update({"dc:title": title})
+            record_data = json_list[i]
+            access_rights = rights_list[i]
+            pres_master = record_data[0][1]
+            logging.debug("PRESERVATION MASTER JSON")
+            logging.debug(pres_master)
+            access_rep = record_data[1][1]
+            logging.debug("ACCESS REP JSON")
+            logging.debug(access_rep)
+            if sip_title is not None and len(json_list) > 1:
+                sip_title = f"{sip_title}_{i+1}"
 
-                sip_builder.build_sip_from_json(
-                    ie_dmd_dict=[dc],
-                    pres_master_json=pres_master,
-                    access_derivative_json=access_rep,
-                    eventList=events,
-                    output_dir=transfer_dir,
-                    sip_title=sip_title,
-                    accessRightsPolicy=access_rights,
-                )
-                self.transfer_names.append(transfer_name)
-            else:
-                mets_names = []
-                pres_json = []
-                access_json = []
-                dc_list = []
-                for i in range(len(json_list)):
-                    safe_id = id_list[i].replace(":", "").replace("/", "-")
-                    title = title_list[i]
-                    mets_name = f"transfer_{safe_id}_{i+1}"
-                    if mets_name in mets_names:
-                        mets_name = f"transfer_{safe_id}_{len(mets_names)+1}"
-                        mets_names.append(mets_name)
-                    if carrier_id:
-                        transfer_name = f"{transfer_name}_{carrier_id}"
-                    title = title_list[i]
-                    this_dc = base_dc.copy()
-                    this_dc.update({"dc:relation": id_list[i]})
-                    if title:
-                        this_dc.update({"dc:relation": id_list[i]})
-                    dc_list.append(this_dc)
-                    pres_json.append(json_list[i][0][1])
-                    access_json.append(json_list[i][1][1])
-                sip_builder.build_sip_from_json(
-                    ie_dmd_dict=dc_list,
-                    pres_master_json=pres_json,
-                    access_derivative_json=access_json,
-                    eventList=events,
-                    mets_filename=mets_names,
-                    output_dir=output_dir,
-                    accessRightsPolicy=rights_list,
-                    sip_title=sip_title,
-                )
+            sip_builder.build_sip_from_json(
+                ie_dmd_dict=[dc],
+                pres_master_json=pres_master,
+                access_derivative_json=access_rep,
+                eventList=events,
+                output_dir=transfer_dir,
+                sip_title=sip_title,
+                accessRightsPolicy=access_rights,
+            )
+            self.transfer_names.append(transfer_name)
 
     def compile_events(self, bag_uuid):
         creator = ConcreteEventCreator()
@@ -308,6 +271,54 @@ class SlvSipFactory:
             if os.path.isdir(transfer_path):
                 logging.info(f"Updating filenames for transfer: {transfer}")
                 self.move_rename_files(transfer_path, mets_filename=mets_filename)
+
+    def pack_single_sip(self, transfer_dir, sip_title):
+        logging.info(f"Packing {len(self.transfer_names)} transfers")
+        multipack = os.path.join(transfer_dir, sip_title)
+        for i in range(len(self.transfer_names)):
+            transfer = self.transfer_names[i]
+            this_part_title = f"{sip_title}_{i}"
+            transfer_path = os.path.join(transfer_dir, transfer)
+            if os.path.isdir(transfer_path):
+                logging.info(f"Packing transfer: {transfer}")
+                self.pack_ie_into_sip(transfer_path, this_part_title, multipack)
+
+    def pack_ie_into_sip(self, transfer_path, sip_part_title, output_path):
+        source_mets_file = os.path.join(transfer_path, "content", "mets.xml")
+        source_streams = os.path.join(transfer_path, "content", "streams")
+        output_content_path = os.path.join(output_path, "content")
+        output_streams = os.path.join(output_content_path, "streams")
+        output_sip_files = os.path.join(output_streams, sip_part_title)
+        for path in [
+            output_path,
+            output_content_path,
+            output_streams,
+        ]:
+            if not os.path.exists(path):
+                os.mkdir(path)
+        output_mets = os.path.join(output_content_path, f"{sip_part_title}.xml")
+        logging.debug(sip_part_title)
+
+        mets = ET.parse(source_mets_file)
+        for fl in mets.findall(".//{http://www.loc.gov/METS/}FLocat"):
+            current_path = fl.attrib["{http://www.w3.org/1999/xlink}href"]
+            if current_path.startswith("/") or current_path.startswith("\\"):
+                current_path = current_path[1:]
+            current_path = PurePath(current_path)
+            logging.debug(f"Current FLOCAT href: {current_path}")
+            new_path = PurePath(sip_part_title, current_path).as_posix()
+            logging.debug(f"New FLOCAT href: {new_path}")
+            fl.attrib["{http://www.w3.org/1999/xlink}href"] = new_path
+        with open(output_mets, "wb") as mf:
+            mf.write(ET.tostring(mets, xml_declaration=True, encoding="utf-8"))
+
+        shutil.move(source_streams, output_sip_files)
+        output_dc_path = os.path.join(output_content_path, "dc.xml")
+        if not os.path.exists(output_dc_path):
+            shutil.move(
+                os.path.join(transfer_path, "content", "dc.xml"), output_dc_path
+            )
+        shutil.rmtree(transfer_path)
 
     def move_rename_files(self, root_directory, mets_filename="mets.xml"):
         """A function that takes an existing SIP, checks for non-ascii filenames, creates a renamed
