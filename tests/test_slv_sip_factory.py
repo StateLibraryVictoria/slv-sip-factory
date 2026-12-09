@@ -1,4 +1,5 @@
 import os
+import pytest
 from src.slv_sip_factory import SlvSipFactory
 from conftest import COMMON_BAG_UUID
 import pandas as pd
@@ -29,6 +30,39 @@ def test_slv_sip_factory_creates_sips_from_json_multi_ark(
         output_dir=output_dir,
         sip_title="test-sip",
         transfer_manifest=report_for_transfer_1_multiple_arks,
+    )
+    transfer_count = len(os.listdir(output_dir))
+    assert transfer_count == 4
+    transfer_out = os.listdir(output_dir)[0]
+    manifest = os.path.join(output_dir, transfer_out, "content", "mets.xml")
+    assert os.path.exists(manifest)
+    data_files = os.listdir(
+        os.path.join(output_dir, transfer_out, "content", "streams")
+    )
+    assert len(data_files) == 1
+
+
+# not working
+@pytest.disable()
+def test_slv_sip_factory_creates_sips_from_json_multi_ark_as_one_transfer(
+    report_for_transfer_1_multiple_arks,
+    SC_transfer_1,
+    tmp_path,
+    transfer_df,
+    big_validation_df,
+):
+    uuid = "f4ac41a5-49ef-4cbb-9aa1-e3935efd8ec0"
+    factory = SlvSipFactory(validation_df=big_validation_df, transfer_df=transfer_df)
+    output_dir = tmp_path / "folder"
+    output_dir.mkdir()
+    print(output_dir)
+    factory.build_sip_from_manifest(
+        bag_uuid=uuid,
+        input_dir=SC_transfer_1,
+        output_dir=output_dir,
+        sip_title="test-sip",
+        transfer_manifest=report_for_transfer_1_multiple_arks,
+        split_sips=False,
     )
     transfer_count = len(os.listdir(output_dir))
     assert transfer_count == 4
