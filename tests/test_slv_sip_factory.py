@@ -3,6 +3,7 @@ import pytest
 from src.slv_sip_factory import SlvSipFactory
 from conftest import COMMON_BAG_UUID
 import pandas as pd
+import pathlib
 
 
 def test_slv_sip_factory_compiles_events(transfer_df, big_validation_df):
@@ -43,7 +44,6 @@ def test_slv_sip_factory_creates_sips_from_json_multi_ark(
 
 
 # not working
-@pytest.disable()
 def test_slv_sip_factory_creates_sips_from_json_multi_ark_as_one_transfer(
     report_for_transfer_1_multiple_arks,
     SC_transfer_1,
@@ -62,15 +62,18 @@ def test_slv_sip_factory_creates_sips_from_json_multi_ark_as_one_transfer(
         output_dir=output_dir,
         sip_title="test-sip",
         transfer_manifest=report_for_transfer_1_multiple_arks,
-        split_sips=False,
     )
-    transfer_count = len(os.listdir(output_dir))
-    assert transfer_count == 4
-    transfer_out = os.listdir(output_dir)[0]
-    manifest = os.path.join(output_dir, transfer_out, "content", "mets.xml")
+    factory.pack_single_sip(output_dir, "packed_sip")
+    sip_count = len(os.listdir(output_dir))
+    assert sip_count == 1
+    ie_count = len(
+        os.listdir(os.path.join(output_dir, "packed_sip", "content", "streams"))
+    )
+    assert ie_count == 4
+    manifest = os.path.join(output_dir, "packed_sip", "content", "packed_sip_0.xml")
     assert os.path.exists(manifest)
     data_files = os.listdir(
-        os.path.join(output_dir, transfer_out, "content", "streams")
+        os.path.join(output_dir, "packed_sip", "content", "streams", "packed_sip_0")
     )
     assert len(data_files) == 1
 
